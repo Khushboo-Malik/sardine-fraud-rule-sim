@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Payment Fraud Rule &amp; Alert Replay Sandbox — Concept for Sardine</title>
+  <style>
+    :root { --bg:#09101a; --card:#111a2b; --card2:#18243a; --border:#253754; --text:#eef4ff; --muted:#92a6c7; --accent:#0ea5e9; --green:#22c55e; --amber:#f59e0b; --red:#ef4444; }
+    * { box-sizing:border-box; margin:0; padding:0; }
+    body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,sans-serif; background:var(--bg); color:var(--text); padding:20px; line-height:1.5; }
+    .wrap { max-width:1120px; margin:0 auto; }
+    .hero { background:linear-gradient(135deg,#102138,#122d46); border:1px solid #245075; border-radius:12px; padding:18px 20px; margin-bottom:18px; }
+    .tag { display:inline-block; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.06em; color:#7dd3fc; background:rgba(14,165,233,.16); padding:3px 9px; border-radius:999px; margin-bottom:8px; }
+    .hero h1 { font-size:21px; margin-bottom:6px; }
+    .hero p { font-size:14px; color:#cde5f8; max-width:840px; }
+    .controls { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:12px; background:var(--card); border:1px solid var(--border); border-radius:12px; padding:14px 16px; margin-bottom:16px; }
+    .ctrl label { display:flex; justify-content:space-between; font-size:12.5px; color:var(--muted); margin-bottom:4px; }
+    .ctrl input[type=range] { width:100%; }
+    .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(175px,1fr)); gap:12px; margin-bottom:16px; }
+    .kpi { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:12px 15px; }
+    .kpi .l { font-size:12px; color:var(--muted); }
+    .kpi .v { font-size:21px; font-weight:700; margin-top:3px; }
+    .card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:16px; overflow-x:auto; }
+    table { width:100%; border-collapse:collapse; font-size:13px; }
+    th, td { text-align:left; padding:10px 8px; border-bottom:1px solid var(--border); vertical-align:top; }
+    th { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.03em; }
+    .pill { font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px; display:inline-block; white-space:nowrap; }
+    .ok { background:rgba(34,197,94,.16); color:#4ade80; }
+    .warn { background:rgba(245,158,11,.16); color:#fbbf24; }
+    .err { background:rgba(239,68,68,.16); color:#f87171; }
+    .info { background:rgba(14,165,233,.16); color:#7dd3fc; }
+    .mono { font-family:ui-monospace,Menlo,monospace; font-size:12px; }
+    .footer { text-align:center; color:var(--muted); font-size:12px; margin-top:20px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="hero">
+      <div class="tag">Unofficial Concept by Khushboo Malik for Sardine</div>
+      <h1>Real-Time Risk Rule What-If &amp; False-Positive Replay Sandbox</h1>
+      <p>
+        I've been following Sardine's work on device intelligence and real-time payment fraud prevention, and having built risk/payments tooling at a fintech startup, I know how hard it is to tighten velocity or device rules without spiking false declines for good users. So I built a quick what-if rule replay sandbox on sample transactions showing live fraud catch rate vs false-positive impact before publishing a rule. Would love to hear what you think!
+      </p>
+    </div>
+
+    <div class="controls">
+      <div class="ctrl">
+        <label><span>Block Risk Score ≥</span><strong id="vBlock">80</strong></label>
+        <input type="range" id="rBlock" min="55" max="95" value="80" oninput="render()" />
+      </div>
+      <div class="ctrl">
+        <label><span>Step-Up Review Score ≥</span><strong id="vReview">55</strong></label>
+        <input type="range" id="rReview" min="30" max="75" value="55" oninput="render()" />
+      </div>
+      <div class="ctrl">
+        <label><span>1h Velocity Cap (txns)</span><strong id="vVel">4</strong></label>
+        <input type="range" id="rVel" min="2" max="8" value="4" oninput="render()" />
+      </div>
+      <div class="ctrl" style="display:flex;flex-direction:column;justify-content:center;gap:6px;font-size:13px;">
+        <label style="justify-content:flex-start;gap:7px;cursor:pointer;color:var(--text);">
+          <input type="checkbox" id="cRemote" checked onchange="render()" /> Auto-block remote-desktop / emulator
+        </label>
+        <label style="justify-content:flex-start;gap:7px;cursor:pointer;color:var(--text);">
+          <input type="checkbox" id="cNewBen" checked onchange="render()" /> Flag new beneficiary &gt; $2,000
+        </label>
+      </div>
+    </div>
+
+    <div class="kpis" id="kpis"></div>
+
+    <div class="card">
+      <h2 style="font-size:15px;margin-bottom:10px;">Historical Replay (8 Sample Payments &amp; Signals)</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Txn / User</th>
+            <th>Amount</th>
+            <th>Device &amp; Behavior Signals</th>
+            <th>Ground Truth</th>
+            <th>New Rule Verdict</th>
+            <th>Reason Trace</th>
+          </tr>
+        </thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+
+    <div class="footer">Mock sample data only &middot; Unofficial concept by Khushboo Malik (<a href="https://github.com/Khushboo-Malik" style="color:#7dd3fc;">GitHub</a>)</div>
+  </div>
+
+  <script>
+    const TXNS = [
+      { id:"TX-8101", user:"u_4412 (acct 3d)", amt:4200, score:88, vel1h:5, remote:true, newBen:true, truth:"FRAUD", sig:"AnyDesk active · copy-paste card · new payee" },
+      { id:"TX-8102", user:"u_1093 (acct 2y)", amt:2950, score:42, vel1h:2, remote:false, newBen:true, truth:"LEGIT", sig:"Known iPhone · normal typing · first rent wire" },
+      { id:"TX-8103", user:"u_7820 (acct 12d)", amt:1450, score:76, vel1h:6, remote:false, newBen:false, truth:"FRAUD", sig:"Emulator fingerprint · 6 rapid card tests" },
+      { id:"TX-8104", user:"u_3321 (acct 1y)", amt:680, score:28, vel1h:1, remote:false, newBen:false, truth:"LEGIT", sig:"Known browser · recurring SaaS payout" },
+      { id:"TX-8105", user:"u_9940 (acct 4h)", amt:5100, score:83, vel1h:3, remote:false, newBen:true, truth:"FRAUD", sig:"VPN exit mismatch · disposable email · high wire" },
+      { id:"TX-8106", user:"u_5512 (acct 8m)", amt:1900, score:61, vel1h:4, remote:false, newBen:false, truth:"LEGIT", sig:"Travel IP change · 4 hotel/flight bookings in 1h" },
+      { id:"TX-8107", user:"u_6639 (acct 1d)", amt:3100, score:71, vel1h:2, remote:true, newBen:true, truth:"FRAUD", sig:"Screen-share detected · phone call scam pattern" },
+      { id:"TX-8108", user:"u_2190 (acct 3y)", amt:920, score:19, vel1h:1, remote:false, newBen:false, truth:"LEGIT", sig:"Trusted device · biometric pass" }
+    ];
+
+    function evalTxn(t, cfg) {
+      const reasons = [];
+      let action = "ALLOW";
+      if (cfg.remote && t.remote) { action = "BLOCK"; reasons.push("remote-desktop/screen-share"); }
+      if (t.score >= cfg.block) { action = "BLOCK"; reasons.push(`score ${t.score} ≥ ${cfg.block}`); }
+      if (t.vel1h >= cfg.vel && action !== "BLOCK") { action = "REVIEW"; reasons.push(`1h velocity ${t.vel1h} ≥ ${cfg.vel}`); }
+      if (cfg.newBen && t.newBen && t.amt > 2000 && action === "ALLOW") { action = "REVIEW"; reasons.push("new payee > $2k"); }
+      if (t.score >= cfg.review && action === "ALLOW") { action = "REVIEW"; reasons.push(`score ${t.score} ≥ ${cfg.review}`); }
+      if (!reasons.length) reasons.push("all signals within threshold");
+      return { action, reasons };
+    }
+
+    function render() {
+      const cfg = {
+        block: Number(document.getElementById("rBlock").value),
+        review: Number(document.getElementById("rReview").value),
+        vel: Number(document.getElementById("rVel").value),
+        remote: document.getElementById("cRemote").checked,
+        newBen: document.getElementById("cNewBen").checked
+      };
+      document.getElementById("vBlock").textContent = cfg.block;
+      document.getElementById("vReview").textContent = cfg.review;
+      document.getElementById("vVel").textContent = cfg.vel;
+
+      let fraudTotal = 0, fraudCaught = 0, legitTotal = 0, falseBlocked = 0, reviewCount = 0, fraudUsdSaved = 0;
+      const rows = TXNS.map(t => {
+        const res = evalTxn(t, cfg);
+        if (t.truth === "FRAUD") {
+          fraudTotal++;
+          if (res.action !== "ALLOW") { fraudCaught++; fraudUsdSaved += t.amt; }
+        } else {
+          legitTotal++;
+          if (res.action === "BLOCK") falseBlocked++;
+        }
+        if (res.action === "REVIEW") reviewCount++;
+        const cls = res.action === "BLOCK" ? "err" : (res.action === "REVIEW" ? "warn" : "ok");
+        const fpNote = (t.truth === "LEGIT" && res.action === "BLOCK") ? ' <span class="pill err">False Decline</span>' : (t.truth === "FRAUD" && res.action === "ALLOW" ? ' <span class="pill err">Missed Fraud</span>' : '');
+        return `
+          <tr>
+            <td><div class="mono" style="font-weight:700;">${t.id}</div><div style="font-size:12px;color:var(--muted);">${t.user}</div></td>
+            <td class="mono">$${t.amt.toLocaleString()}</td>
+            <td><div>${t.sig}</div><div style="font-size:11.5px;color:var(--muted);">score=${t.score} · 1h_vel=${t.vel1h}</div></td>
+            <td><span class="pill ${t.truth === "FRAUD" ? "err" : "info"}">${t.truth}</span></td>
+            <td><span class="pill ${cls}">${res.action}</span>${fpNote}</td>
+            <td style="font-size:12px;color:var(--muted);">${res.reasons.join("; ")}</td>
+          </tr>`;
+      }).join("");
+
+      const catchPct = Math.round((fraudCaught / fraudTotal) * 100);
+      const fpPct = Math.round((falseBlocked / legitTotal) * 100);
+      document.getElementById("kpis").innerHTML = `
+        <div class="kpi"><div class="l">Fraud Caught (Block/Review)</div><div class="v" style="color:${catchPct===100?'var(--green)':'var(--amber)'}">${fraudCaught}/${fraudTotal} (${catchPct}%)</div></div>
+        <div class="kpi"><div class="l">False Declines (Legit Blocked)</div><div class="v" style="color:${falseBlocked===0?'var(--green)':'var(--red)'}">${falseBlocked}/${legitTotal} (${fpPct}%)</div></div>
+        <div class="kpi"><div class="l">Fraud Loss Prevented</div><div class="v">$${fraudUsdSaved.toLocaleString()}</div></div>
+        <div class="kpi"><div class="l">Ops Queue (Step-Up Review)</div><div class="v">${reviewCount} txns</div></div>
+      `;
+      document.getElementById("tbody").innerHTML = rows;
+    }
+    render();
+  </script>
+</body>
+</html>
